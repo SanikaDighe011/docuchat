@@ -1,7 +1,5 @@
 const API_URL = "http://127.0.0.1:8000";
 
-// "Remember me" keeps the token after the browser closes (localStorage).
-// Otherwise it is forgotten when the tab closes (sessionStorage).
 export function getToken() {
   return localStorage.getItem("token") || sessionStorage.getItem("token");
 }
@@ -17,7 +15,6 @@ export function clearToken() {
   sessionStorage.removeItem("token");
 }
 
-// FastAPI sends errors in different shapes; turn them into one readable text.
 function readError(data) {
   if (!data || !data.detail) return "Something went wrong. Please try again.";
   if (typeof data.detail === "string") return data.detail;
@@ -30,7 +27,11 @@ function readError(data) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const headers = { ...(options.headers || {}) };
+  // For file uploads the browser must set the content type itself.
+  if (!(options.body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+  }
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -45,7 +46,7 @@ export async function apiRequest(path, options = {}) {
   try {
     data = await response.json();
   } catch {
-    // some responses have no body
+    // some responses (like delete) have no body
   }
 
   if (!response.ok) throw new Error(readError(data));

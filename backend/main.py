@@ -1,14 +1,37 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-import models  # noqa: F401  (importing it registers the tables)
-from database import Base, engine
+import models
+from database import Base, SessionLocal, engine
 from routes_auth import router as auth_router
+from routes_documents import router as documents_router
 
-# Create the tables if they don't exist yet
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="DocuChat API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Any document still "uploaded"/"processing" at startup lost its background job.
+    db = SessionLocal()
+    try:
+        stuck = (
+            db.query(models.Document)
+            .filter(models.Document.status.in_(["uploaded", "processing"]))
+            .all()
+        )
+        for d in stuck:
+            d.status = "failed"
+            d.stage = "Failed"
+            d.error_message = "Processing was interrupted (the server restarted). Please upload the file again."
+        db.commit()
+    finally:
+        db.close()
+    yield
+
+
+app = FastAPI(title="DocuChat API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -19,6 +42,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(documents_router)
 
 
 @app.get("/")

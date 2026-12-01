@@ -1,8 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext";
+import Layout from "./Layout";
 import Dashboard from "./pages/Dashboard";
+import Documents from "./pages/Documents";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import Upload from "./pages/Upload";
 
 function Loading() {
   return <div className="auth-page">Loading...</div>;
@@ -29,7 +32,13 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
-          <Route path="/dashboard" element={<Private><Dashboard /></Private>} />
+
+          <Route element={<Private><Layout /></Private>}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/upload" element={<Upload />} />
+            <Route path="/documents" element={<Documents />} />
+          </Route>
+
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>
