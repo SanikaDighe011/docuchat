@@ -5,10 +5,12 @@ from sqlalchemy.orm import Session
 import models
 from auth import get_current_user, hash_password, verify_password
 from database import get_db
+from rate_limit import AttemptLimiter
 from schemas import UserOut
 from schemas_account import DashboardOut, PasswordChange, ProfileUpdate
 
 router = APIRouter(prefix="/api", tags=["Account"])
+password_attempts = AttemptLimiter(5, 15 * 60, "Too many incorrect passwords.")
 
 
 @router.get("/dashboard", response_model=DashboardOut)
@@ -117,7 +119,12 @@ def change_password(
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
+    password_attempts.check(user.id)
     if not verify_password(data.current_password, user.password_hash):
+        password_attempts.record(user.id)
         raise HTTPException(status_code=400, detail="Your current password is incorrect.")
+    password_attempts.reset(user.id)
+
     user.password_hash = hash_password(data.new_password)
+    user.token_version = (user.token_version or 0) + 1   # every existing login token stops working
     db.commit()

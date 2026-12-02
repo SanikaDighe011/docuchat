@@ -17,6 +17,7 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     documents = relationship("Document", back_populates="owner", cascade="all, delete-orphan")
@@ -69,7 +70,7 @@ class Message(Base):
 
     role: Mapped[str] = mapped_column(String(20))            # "user" or "assistant"
     content: Mapped[str] = mapped_column(Text)
-    sources_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # citations as JSON
+    sources_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # sources and data as JSON
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     conversation = relationship("Conversation", back_populates="messages")

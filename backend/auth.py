@@ -32,10 +32,10 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_token(user_id: int, remember_me: bool = False) -> str:
+def create_token(user_id: int, remember_me: bool = False, token_version: int = 0) -> str:
     days = 30 if remember_me else 1
     expires = datetime.now(timezone.utc) + timedelta(days=days)
-    payload = {"sub": str(user_id), "exp": expires}
+    payload = {"sub": str(user_id), "exp": expires, "tv": token_version}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -53,10 +53,11 @@ def get_current_user(
     try:
         payload = jwt.decode(creds.credentials, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        version = int(payload.get("tv", 0))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise error
 
     user = db.get(models.User, user_id)
-    if user is None:
+    if user is None or version != (user.token_version or 0):
         raise error
     return user

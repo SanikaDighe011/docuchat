@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 import models
 from database import Base, SessionLocal, engine
@@ -11,6 +12,19 @@ from routes_chat import router as chat_router
 from routes_documents import router as documents_router
 
 Base.metadata.create_all(bind=engine)
+
+
+def ensure_columns():
+    """create_all never changes existing tables, so add new columns by hand."""
+    columns = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "token_version" not in columns:
+        with engine.begin() as conn:
+            conn.execute(
+                text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0")
+            )
+
+
+ensure_columns()
 
 
 @asynccontextmanager
