@@ -4,6 +4,7 @@ import { apiRequest } from "../api";
 import { fmtDate, fmtSize } from "../format";
 import StatusBadge from "../StatusBadge";
 import { useDocuments } from "../useDocuments";
+import Skeleton from "../Skeleton";
 
 const PAGE_SIZE = 8;
 
@@ -112,7 +113,7 @@ export default function Documents() {
 
       <div className="panel table-wrap">
         {loading ? (
-          <p className="muted">Loading...</p>
+                   <Skeleton rows={5} height={22} />
         ) : docs.length === 0 ? (
           <div className="empty">
             <div style={{ fontSize: 40 }}>📭</div>
