@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext";
 import Layout from "./Layout";
+import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import Documents from "./pages/Documents";
 import Login from "./pages/Login";
@@ -35,6 +36,7 @@ export default function App() {
 
           <Route element={<Private><Layout /></Private>}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/chat" element={<Chat />} />
             <Route path="/upload" element={<Upload />} />
             <Route path="/documents" element={<Documents />} />
           </Route>

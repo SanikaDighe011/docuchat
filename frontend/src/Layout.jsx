@@ -4,6 +4,7 @@ import { useAuth } from "./AuthContext";
 
 const LINKS = [
   ["/dashboard", "🏠", "Dashboard"],
+  ["/chat", "💬", "Chat"],
   ["/upload", "⬆️", "Upload"],
   ["/documents", "📁", "My Documents"],
 ];
