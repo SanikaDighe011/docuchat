@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import models
 from database import Base, SessionLocal, engine
+from routes_account import router as account_router
 from routes_auth import router as auth_router
 from routes_chat import router as chat_router
 from routes_documents import router as documents_router
@@ -45,6 +46,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(chat_router)
+app.include_router(account_router)
 
 
 @app.get("/")

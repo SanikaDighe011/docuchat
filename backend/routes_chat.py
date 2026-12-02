@@ -24,12 +24,27 @@ def own_conversation(db: Session, user: models.User, conversation_id: int) -> mo
     return conv
 
 
+def parse_payload(raw):
+    """Older messages stored a plain list of sources; newer ones store sources and data."""
+    if not raw:
+        return [], None
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return [], None
+    if isinstance(obj, list):
+        return obj, None
+    return obj.get("sources", []), obj.get("data")
+
+
 def msg_out(m: models.Message) -> dict:
+    sources, data = parse_payload(m.sources_json)
     return {
         "id": m.id,
         "role": m.role,
         "content": m.content,
-        "sources": json.loads(m.sources_json) if m.sources_json else [],
+        "sources": sources,
+        "data": data,
         "created_at": m.created_at,
     }
 
@@ -56,7 +71,7 @@ def chat(
 
     # 1. Compute the answer first. Nothing is saved if this fails.
     try:
-        answer, sources = answer_question(db, user.id, question, history, req.document_ids)
+        answer, sources, data = answer_question(db, user.id, question, history, req.document_ids)
     except GeminiError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
@@ -76,11 +91,12 @@ def chat(
         user_msg = models.Message(conversation_id=conv.id, role="user", content=question)
         db.add(user_msg)
 
+    payload = json.dumps({"sources": sources, "data": data}) if (sources or data) else None
     assistant_msg = models.Message(
         conversation_id=conv.id,
         role="assistant",
         content=answer,
-        sources_json=json.dumps(sources) if sources else None,
+        sources_json=payload,
     )
     db.add(assistant_msg)
     db.commit()

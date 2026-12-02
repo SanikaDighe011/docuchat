@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { apiRequest } from "../api";
+import DataResult from "../DataResult";
 import { useDocuments } from "../useDocuments";
 
 // The saved text has "=== Page N ===" headings; pick out one page.
@@ -14,11 +15,16 @@ function pageText(full, page) {
   return full;
 }
 
-const EXAMPLES = ["Summarize my documents", "What are the main points?", "List the key facts"];
+const TABLE_TYPES = ["csv", "xls", "xlsx"];
 
 export default function Chat() {
   const { docs } = useDocuments();
   const ready = docs.filter((d) => d.status === "completed");
+  const hasTable = ready.some((d) => TABLE_TYPES.includes(d.file_type));
+  const examples = [
+    "Summarize my documents",
+    ...(hasTable ? ["Which columns have missing values?"] : []),
+  ];
 
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -32,6 +38,7 @@ export default function Chat() {
   const [confirm, setConfirm] = useState(null);
   const [source, setSource] = useState(null);
   const bottomRef = useRef(null);
+  const [params] = useSearchParams();
 
   // Only documents that are still ready count as selected
   const ids = selected.filter((id) => ready.some((d) => d.id === id));
@@ -48,6 +55,12 @@ export default function Chat() {
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
+
+  // Opening /chat?c=12 (a recent chat from the dashboard) loads that conversation
+  useEffect(() => {
+    const id = Number(params.get("c"));
+    if (id) openConversation(id);
+  }, [params]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -142,6 +155,10 @@ export default function Chat() {
   }
 
   async function openSource(s) {
+    if (s.kind === "table") {
+      setSource({ ...s }); // the calculation details are already in the snippet
+      return;
+    }
     setSource({ ...s, loading: true });
     try {
       const data = await apiRequest(`/api/documents/${s.document_id}/text`);
@@ -244,7 +261,10 @@ export default function Chat() {
                     checked={ids.includes(d.id)}
                     onChange={() => toggle(d.id)}
                   />
-                  <span>{d.filename}</span>
+                  <span>
+                    {TABLE_TYPES.includes(d.file_type) ? "📊 " : "📄 "}
+                    {d.filename}
+                  </span>
                 </label>
               ))}
               <button className="sbtn primary" onClick={() => setPicker(false)}>Done</button>
@@ -264,9 +284,9 @@ export default function Chat() {
           {messages.length === 0 && !sending && (
             <div className="empty">
               <div style={{ fontSize: 40 }}>💬</div>
-              <p>Ask a question about your documents.</p>
+              <p>Ask a question about your documents or your tables.</p>
               <div className="examples">
-                {EXAMPLES.map((q) => (
+                {examples.map((q) => (
                   <button key={q} className="chip" disabled={ready.length === 0} onClick={() => send(q)}>
                     {q}
                   </button>
@@ -286,11 +306,15 @@ export default function Chat() {
                   m.content
                 )}
 
+                {m.role === "assistant" && m.data && <DataResult data={m.data} />}
+
                 {m.role === "assistant" && m.sources?.length > 0 && (
                   <div className="sources">
                     {m.sources.map((s) => (
                       <button key={s.n} className="chip" onClick={() => openSource(s)}>
-                        [{s.n}] {s.filename} · p.{s.page}
+                        {s.kind === "table"
+                          ? `📊 ${s.filename} · how this was calculated`
+                          : `[${s.n}] ${s.filename} · p.${s.page}`}
                       </button>
                     ))}
                   </div>
@@ -343,15 +367,31 @@ export default function Chat() {
         <div className="overlay" onClick={() => setSource(null)}>
           <div className="modal wide" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3 style={{ margin: 0 }}>{source.filename} · page {source.page}</h3>
+              <h3 style={{ margin: 0 }}>
+                {source.kind === "table"
+                  ? `${source.filename} · calculation`
+                  : `${source.filename} · page ${source.page}`}
+              </h3>
               <button className="icon-btn" onClick={() => setSource(null)}>✕</button>
             </div>
-            <p className="muted small">The passage the answer was based on:</p>
-            <pre className="text-view" style={{ maxHeight: 120 }}>{source.snippet}</pre>
-            <p className="muted small" style={{ marginTop: 14 }}>Full text of this page:</p>
-            {source.loading && <p className="muted">Loading...</p>}
-            {source.error && <div className="alert error">{source.error}</div>}
-            {source.text !== undefined && <pre className="text-view">{source.text}</pre>}
+
+            {source.kind === "table" ? (
+              <>
+                <p className="muted small">
+                  The AI chose these steps. The numbers were calculated by the app from your file.
+                </p>
+                <pre className="text-view">{source.snippet}</pre>
+              </>
+            ) : (
+              <>
+                <p className="muted small">The passage the answer was based on:</p>
+                <pre className="text-view" style={{ maxHeight: 120 }}>{source.snippet}</pre>
+                <p className="muted small" style={{ marginTop: 14 }}>Full text of this page:</p>
+                {source.loading && <p className="muted">Loading...</p>}
+                {source.error && <div className="alert error">{source.error}</div>}
+                {source.text !== undefined && <pre className="text-view">{source.text}</pre>}
+              </>
+            )}
           </div>
         </div>
       )}

@@ -7,6 +7,8 @@ const LINKS = [
   ["/chat", "💬", "Chat"],
   ["/upload", "⬆️", "Upload"],
   ["/documents", "📁", "My Documents"],
+  ["/profile", "👤", "Profile"],
+  ["/settings", "⚙️", "Settings"],
 ];
 
 export default function Layout() {

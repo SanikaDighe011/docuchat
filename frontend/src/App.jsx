@@ -5,6 +5,8 @@ import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import Documents from "./pages/Documents";
 import Login from "./pages/Login";
+import Profile from "./pages/Profile";
+import Settings from "./pages/Settings";
 import Signup from "./pages/Signup";
 import Upload from "./pages/Upload";
 
@@ -39,6 +41,8 @@ export default function App() {
             <Route path="/chat" element={<Chat />} />
             <Route path="/upload" element={<Upload />} />
             <Route path="/documents" element={<Documents />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

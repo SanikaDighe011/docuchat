@@ -2,20 +2,30 @@ import re
 
 import models
 import vector_store
-from gemini_client import generate
+from gemini_client import GeminiError, generate
+from table_engine import TABLE_TYPES, CannotAnswer, answer_from_tables, load_table
 
 NOT_FOUND = "I couldn't find that in your documents."
 
+DATA_WORDS = [
+    "how many", "average", "mean", "count", "percentage", "percent", "total", "sum",
+    "chart", "plot", "graph", "top ", "highest", "lowest", "maximum", "minimum",
+    "median", "rate", "missing", "distribution",
+]
 
-def ready_document_ids(db, user_id, requested):
-    """Only this user's completed documents, optionally limited to the chosen ones."""
+
+def ready_documents(db, user_id, requested):
+    """This user's completed documents, optionally limited to the chosen ones."""
     query = db.query(models.Document).filter(
         models.Document.user_id == user_id,
         models.Document.status == "completed",
     )
     if requested:
         query = query.filter(models.Document.id.in_(requested))
-    return [d.id for d in query.all()]
+    docs = query.all()
+    text_docs = [d for d in docs if d.file_type not in TABLE_TYPES]
+    table_docs = [d for d in docs if d.file_type in TABLE_TYPES]
+    return text_docs, table_docs
 
 
 def make_standalone(question, history):
@@ -45,6 +55,22 @@ New message: {question}"""
         return question                                 # fall back to the original
 
 
+def wants_data(question, table_docs):
+    """Used only when the selection has both text documents and tables."""
+    names = ", ".join(d.filename for d in table_docs)
+    prompt = f"""Decide where to look to answer the question.
+Reply with exactly one word: DATA or DOCS.
+DATA = counts, totals, averages, percentages, rankings, charts, missing values or other calculations on these table files: {names}
+DOCS = definitions, explanations, summaries or facts from the text documents.
+
+Question: {question}"""
+    try:
+        return "DATA" in generate(prompt, rounds=1, max_seconds=20).upper()
+    except GeminiError:
+        q = question.lower()
+        return any(w in q for w in DATA_WORDS)
+
+
 def retrieve(user_id, doc_ids, question, k=5):
     collection = vector_store.user_collection(user_id)
     if collection.count() == 0 or not doc_ids:
@@ -65,6 +91,7 @@ def retrieve(user_id, doc_ids, question, k=5):
             "filename": meta["filename"],
             "page": meta["page"],
             "snippet": text[:300],
+            "kind": "text",
             "text": text,
         })
     return sources
@@ -98,20 +125,41 @@ def pick_cited(answer, sources):
 
 
 def answer_question(db, user_id, question, history, requested_ids):
-    """Returns (answer_text, sources_to_save)."""
-    doc_ids = ready_document_ids(db, user_id, requested_ids)
-    if not doc_ids:
+    """Returns (answer_text, sources_to_save, data_or_None)."""
+    text_docs, table_docs = ready_documents(db, user_id, requested_ids)
+
+    if not text_docs and not table_docs:
         if requested_ids:
-            return "The selected documents are not ready for questions yet.", []
-        return "You have no documents ready for questions yet. Upload a document first.", []
+            return "The selected documents are not ready for questions yet.", [], None
+        return "You have no documents ready for questions yet. Upload a document first.", [], None
 
     standalone = make_standalone(question, history)
+
+    # Which path? Tables only -> data. Text only -> documents. Both -> ask.
+    if table_docs and not text_docs:
+        use_data = True
+    elif table_docs and text_docs:
+        use_data = wants_data(standalone, table_docs)
+    else:
+        use_data = False
+
+    if use_data:
+        try:
+            tables = [(d, load_table(user_id, d)) for d in table_docs]
+            result = answer_from_tables(standalone, tables)
+            return result["answer"], [result["source"]], result["data"]
+        except CannotAnswer as e:
+            if not text_docs:
+                return str(e), [], None
+            # otherwise fall through and try the text documents
+
+    doc_ids = [d.id for d in text_docs]
     sources = retrieve(user_id, doc_ids, standalone)
     if not sources:
-        return NOT_FOUND, []
+        return NOT_FOUND, [], None
 
     answer = generate(build_prompt(standalone, sources)).strip()
     cited = pick_cited(answer, sources)
     for s in cited:
         s.pop("text", None)                             # store only the short snippet
-    return answer, cited
+    return answer, cited, None
